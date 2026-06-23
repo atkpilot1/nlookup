@@ -271,6 +271,13 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .tab-pane { display: none; }
 .tab-pane.active { display: block; }
 .divider { height: 1px; background: var(--border); margin: 0 18px 12px; }
+
+.cta-card { display: block; background: linear-gradient(135deg, #1a2744 0%, #2a4060 100%); border: 1.5px solid rgba(240,192,80,0.35); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; box-shadow: var(--shadow); text-decoration: none; transition: transform 0.1s; }
+.cta-card:active { transform: scale(0.99); }
+.cta-title { font-family: var(--cond); font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 0.04em; margin-bottom: 6px; }
+.cta-title em { color: #f0c050; font-style: normal; }
+.cta-sub { font-family: var(--sans); font-size: 13px; color: rgba(255,255,255,0.75); line-height: 1.5; }
+.cta-sub strong { color: #f0c050; font-weight: 500; }
 </style>
 </head>
 <body>
@@ -373,7 +380,9 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 </div>
 
 <script>
-const API = 'https://smallplanevalue.com/.netlify/functions/proxy';
+const API = location.hostname.includes('vercel.app')
+  ? '/api/proxy'
+  : '/.netlify/functions/proxy';
 
 function switchTab(t) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
@@ -395,10 +404,20 @@ async function doLookup() {
   try {
     const r = await fetch(API, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'faa_lookup', nnumber: nn })
     });
-    const d = await r.json();
+    const text = await r.text();
+    let d;
+    try { d = JSON.parse(text); } catch {
+      document.getElementById('loading').classList.remove('on');
+      document.getElementById('lookup-btn').disabled = false;
+      renderError(r.status === 403
+        ? 'Request blocked by host firewall. Redeploy or disable Attack Challenge Mode in Vercel → Firewall → Bot Management.'
+        : 'Connection error. Try again.');
+      return;
+    }
     document.getElementById('loading').classList.remove('on');
     document.getElementById('lookup-btn').disabled = false;
     if (!r.ok || d.error) { renderError(d.error || 'Lookup failed.'); return; }
@@ -450,6 +469,11 @@ function renderResult(d) {
     h += C('Kit Mfr', d.kitMfr) + C('Kit Model', d.kitModel);
     h += '</div></div>';
   }
+
+  h += '<a class="cta-card" href="https://smallplanevalue.com?utm_source=ntailnum&utm_medium=referral&utm_campaign=lookup" target="_blank" rel="noopener noreferrer">';
+  h += '<div class="cta-title">Thinking about buying <em>' + nn + '</em>?</div>';
+  h += '<div class="cta-sub">Get a valuation, pre-buy checklist, and market comps at <strong>smallplanevalue.com</strong></div>';
+  h += '</a>';
 
   h += '</div>';
   document.getElementById('result').innerHTML = h;
