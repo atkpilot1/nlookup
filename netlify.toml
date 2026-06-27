@@ -2,6 +2,11 @@
   publish = "."
   functions = "netlify/functions"
 
+[[redirects]]
+  from = "/favicon.ico"
+  to = "/icon-192.png"
+  status = 200
+
 [[headers]]
   for = "/"
   [headers.values]
