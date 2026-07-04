@@ -11,6 +11,30 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<!-- Google tag (gtag.js) — shared with smallplanevalue.com for funnel tracking -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-9ET7HJRJWC"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  var GA_ID = 'G-9ET7HJRJWC';
+  var GA_DEBUG = new URLSearchParams(location.search).has('ga_debug');
+  gtag('config', GA_ID, GA_DEBUG ? { debug_mode: true } : {});
+  function trackEvent(name, params) {
+    if (typeof gtag === 'function') gtag('event', name, params || {});
+  }
+  function trackGenerateLead(source, value) {
+    trackEvent('generate_lead', { currency: 'USD', value: value || 24, lead_source: source || 'ntailnum' });
+  }
+  (function captureUtm() {
+    var p = new URLSearchParams(location.search);
+    window._utm = {
+      source: p.get('utm_source') || '',
+      medium: p.get('utm_medium') || '',
+      campaign: p.get('utm_campaign') || '',
+    };
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;500;600&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -279,6 +303,17 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .cta-title em { color: #f0c050; font-style: normal; }
 .cta-sub { font-family: var(--sans); font-size: 13px; color: rgba(255,255,255,0.75); line-height: 1.5; }
 .cta-sub strong { color: #f0c050; font-weight: 500; }
+
+.lead-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.lead-title { font-family: var(--cond); font-size: 14px; font-weight: 700; color: var(--navy); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
+.lead-sub { font-family: var(--sans); font-size: 13px; color: var(--text-dim); line-height: 1.5; margin-bottom: 12px; }
+.lead-row { display: flex; gap: 8px; }
+.lead-input { flex: 1; border: 1.5px solid var(--border); border-radius: 10px; padding: 12px 14px; font-family: var(--sans); font-size: 15px; outline: none; }
+.lead-input:focus { border-color: var(--blue); }
+.lead-btn { background: var(--navy); color: #fff; border: none; border-radius: 10px; padding: 0 16px; font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.lead-btn:disabled { opacity: 0.5; }
+.lead-msg { font-family: var(--mono); font-size: 12px; margin-top: 8px; color: var(--green); }
+.lead-privacy { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -381,9 +416,66 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 </div>
 
 <script>
+// Netlify (incl. ntailnum.com custom domain) → functions; Vercel preview → /api/proxy
 const API = location.hostname.includes('vercel.app')
   ? '/api/proxy'
   : '/.netlify/functions/proxy';
+
+function spvUrl(nn) {
+  var u = new URL('https://smallplanevalue.com/');
+  u.searchParams.set('n', String(nn || '').replace(/^N/i, ''));
+  u.searchParams.set('utm_source', 'ntailnum');
+  u.searchParams.set('utm_medium', 'referral');
+  u.searchParams.set('utm_campaign', 'lookup');
+  return u.toString();
+}
+
+function trackCtaClick() {
+  trackEvent('cta_click_spv', { utm_source: 'ntailnum', currency: 'USD', value: 24 });
+}
+
+async function submitLead() {
+  var lead = window._lastLead;
+  if (!lead) return;
+  var emailEl = document.getElementById('lead-email');
+  var btn = document.getElementById('lead-btn');
+  var msg = document.getElementById('lead-msg');
+  var email = (emailEl && emailEl.value || '').trim().toLowerCase();
+  if (!email || email.indexOf('@') < 1) {
+    if (msg) { msg.style.color = 'var(--red)'; msg.textContent = 'Enter a valid email.'; }
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  var utm = window._utm || {};
+  try {
+    var r = await fetch(API, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'lookup_lead',
+        email: email,
+        nnumber: lead.nn,
+        make: lead.make || null,
+        model: lead.model || null,
+        year: lead.year || null,
+        utm_source: utm.source || null,
+        utm_medium: utm.medium || null,
+        utm_campaign: utm.campaign || null,
+        user_agent: navigator.userAgent,
+      }),
+    });
+    var d = await r.json().catch(function() { return {}; });
+    if (!r.ok || d.error) throw new Error(d.error || 'Save failed');
+    trackEvent('lead_submit', { utm_source: utm.source || 'ntailnum' });
+    trackGenerateLead('ntailnum_lookup', 24);
+    if (msg) { msg.style.color = 'var(--green)'; msg.textContent = 'Thanks — we will email you a valuation link.'; }
+    if (emailEl) emailEl.value = '';
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--red)'; msg.textContent = 'Could not save. Try again.'; }
+  }
+  if (btn) { btn.disabled = false; btn.textContent = 'Notify me'; }
+}
 
 function switchTab(t) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
@@ -424,6 +516,7 @@ async function doLookup() {
     if (!r.ok || d.error) { renderError(d.error || 'Lookup failed.'); return; }
     if (!d.found) { renderNotFound(nn); return; }
     renderResult(d);
+    trackEvent('lookup_success', { utm_source: (window._utm && window._utm.source) || '' });
   } catch (e) {
     document.getElementById('loading').classList.remove('on');
     document.getElementById('lookup-btn').disabled = false;
@@ -471,10 +564,20 @@ function renderResult(d) {
     h += '</div></div>';
   }
 
-  h += '<a class="cta-card" href="https://smallplanevalue.com?utm_source=ntailnum&utm_medium=referral&utm_campaign=lookup" target="_blank" rel="noopener noreferrer">';
+  window._lastLead = { nn: nn, make: d.make || '', model: d.model || '', year: d.year || '' };
+
+  h += '<a class="cta-card" href="' + spvUrl(nn) + '" target="_blank" rel="noopener noreferrer" onclick="trackCtaClick()">';
   h += '<div class="cta-title">Thinking about buying <em>' + nn + '</em>?</div>';
   h += '<div class="cta-sub">Get a valuation, pre-buy checklist, and market comps at <strong>smallplanevalue.com</strong></div>';
   h += '</a>';
+
+  h += '<div class="lead-card">';
+  h += '<div class="lead-title">Free value range for this aircraft</div>';
+  h += '<div class="lead-sub">We will email you a link to run a fair-market valuation on SmallPlaneValue. No spam.</div>';
+  h += '<div class="lead-row"><input class="lead-input" id="lead-email" type="email" placeholder="you@email.com" autocomplete="email"><button class="lead-btn" id="lead-btn" type="button" onclick="submitLead()">Notify me</button></div>';
+  h += '<div class="lead-msg" id="lead-msg"></div>';
+  h += '<div class="lead-privacy">We never sell FAA owner names or addresses. Email is only used for valuation follow-up.</div>';
+  h += '</div>';
 
   h += '</div>';
   document.getElementById('result').innerHTML = h;

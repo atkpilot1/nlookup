@@ -117,5 +117,50 @@ export default async function handler(req, res) {
     }
   }
 
+  if (type === 'lookup_lead') {
+    const leadEmail = String(req.body?.email || '').trim().toLowerCase()
+    if (!leadEmail || !leadEmail.includes('@')) {
+      return res.status(400).json({ error: 'Valid email required' })
+    }
+    const nn = String(req.body?.nnumber || '')
+      .replace(/^N/i, '')
+      .trim()
+      .toUpperCase() || null
+    const yearRaw = req.body?.year
+    const yearNum = yearRaw != null && yearRaw !== '' ? parseInt(String(yearRaw), 10) : null
+
+    try {
+      const saveResp = await fetch(`${supabaseUrl}/rest/v1/lookup_leads`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          email: leadEmail,
+          nnumber: nn,
+          make: req.body?.make || null,
+          model: req.body?.model || null,
+          year: Number.isFinite(yearNum) ? yearNum : null,
+          utm_source: req.body?.utm_source || null,
+          utm_medium: req.body?.utm_medium || null,
+          utm_campaign: req.body?.utm_campaign || null,
+          user_agent: req.body?.user_agent || null,
+        }),
+      })
+
+      if (!saveResp.ok) {
+        const text = await saveResp.text()
+        return res.status(500).json({ error: 'Save failed', detail: text })
+      }
+
+      return res.status(200).json({ ok: true })
+    } catch (err) {
+      return res.status(500).json({ error: 'Save failed', detail: err?.message || String(err) })
+    }
+  }
+
   return res.status(400).json({ error: 'Unsupported request type' })
 }

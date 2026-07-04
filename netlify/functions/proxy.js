@@ -125,6 +125,67 @@ exports.handler = async function (event) {
     }
   }
 
+  if (body.type === 'lookup_lead') {
+    const email = String(body.email || '').trim().toLowerCase()
+    if (!email || !email.includes('@')) {
+      return {
+        statusCode: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'Valid email required' }),
+      }
+    }
+    const nn = String(body.nnumber || '')
+      .replace(/^N/i, '')
+      .trim()
+      .toUpperCase() || null
+    const yearRaw = body.year
+    const yearNum = yearRaw != null && yearRaw !== '' ? parseInt(String(yearRaw), 10) : null
+
+    try {
+      const saveResp = await fetch(`${supabaseUrl}/rest/v1/lookup_leads`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          email,
+          nnumber: nn,
+          make: body.make || null,
+          model: body.model || null,
+          year: Number.isFinite(yearNum) ? yearNum : null,
+          utm_source: body.utm_source || null,
+          utm_medium: body.utm_medium || null,
+          utm_campaign: body.utm_campaign || null,
+          user_agent: body.user_agent || null,
+        }),
+      })
+
+      if (!saveResp.ok) {
+        const detail = await saveResp.text()
+        return {
+          statusCode: 500,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ error: 'Save failed', detail }),
+        }
+      }
+
+      return {
+        statusCode: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ok: true }),
+      }
+    } catch (err) {
+      return {
+        statusCode: 500,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'Save failed', detail: err?.message || String(err) }),
+      }
+    }
+  }
+
   return {
     statusCode: 400,
     headers: { ...cors, 'Content-Type': 'application/json' },
