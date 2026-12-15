@@ -1,0 +1,83 @@
+# Archives FAA registry files into the private R2 bucket faa-registry-archive.
+# It does not import data and does not change the site or the weekly importer.
+#
+# Schedule: 07:15 UTC every day (15 7 * * *).
+# That is 1:15 AM America/Chicago during standard time and 2:15 AM during
+# daylight time, after the FAA's daily 11:30 PM Central refresh (the zip
+# typically finishes publishing around 06:00 UTC).
+#
+# Object names, dated in UTC:
+#   daily-docindex/DOCINDEX-YYYY-MM-DD.txt.gz
+#   daily-docindex/DOCINDEX-YYYY-MM-DD.txt.gz.sha256
+#   weekly-registry/FAA-Registry-YYYY-MM-DD.zip          (Sunday only)
+#   weekly-registry/FAA-Registry-YYYY-MM-DD.zip.sha256   (Sunday only)
+#
+# Existing keys are left in place. Secrets read by the archive job:
+#   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ACCOUNT_ID
+
+name: Archive FAA registry
+
+on:
+  schedule:
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faa-r2-archive-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  syntax:
+    name: Workflow syntax
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell script
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          bash -n .github/scripts/archive_faa_to_r2.sh
+          shellcheck .github/scripts/archive_faa_to_r2.sh
+
+      - name: Check workflow syntax
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            -L "https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz"
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tar.gz" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  archive:
+    name: Archive to R2
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up AWS CLI
+        run: |
+          if command -v aws >/dev/null 2>&1; then
+            aws --version
+            exit 0
+          fi
+          curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
+            -o "$RUNNER_TEMP/awscliv2.zip"
+          unzip -q "$RUNNER_TEMP/awscliv2.zip" -d "$RUNNER_TEMP"
+          sudo "$RUNNER_TEMP/aws/install" --update
+          aws --version
+
+      - name: Archive FAA files to R2
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: bash .github/scripts/archive_faa_to_r2.sh
